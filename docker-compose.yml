@@ -28,6 +28,7 @@ services:
       - ${CLAUDE_STATE_DIR:-./agent_home/.local/state/claude}:/home/agent/.local/state/claude
       - ${CODEX_DOT_DIR:-./agent_home/.codex}:/home/agent/.codex
       - ${ANTIGRAVITY_DOT_DIR:-./agent_home/.gemini/antigravity-cli}:/home/agent/.gemini/antigravity-cli
+      - ${ANTIGRAVITY_CONFIG_DIR:-./agent_home/.config/antigravity}:/home/agent/.config/antigravity
 
     environment:
       LOCAL_UID: "${CALLER_UID:-1000}"

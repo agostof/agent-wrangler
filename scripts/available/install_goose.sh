@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-CONFIGURE=false INSTALL_PATH=/usr/local/bin curl -fsSL https://github.com/block/goose/releases/download/stable/download_cli.sh | sudo -E bash
+curl -fsSL \
+  https://github.com/aaif-goose/goose/releases/download/stable/download_cli.sh \
+  | sudo env CONFIGURE=false GOOSE_BIN_DIR=/usr/local/bin bash

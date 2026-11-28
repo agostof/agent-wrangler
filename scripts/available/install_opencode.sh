@@ -1,3 +1,5 @@
-sudo npm i -g opencode-ai
+# OpenCode
+sudo npm install -g @opencode/cli
+
 # upgrade
-# sudo npm i -g opencode-ai
+# sudo npm i -g @opencode/cli

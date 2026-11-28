@@ -1,4 +1,4 @@
-sudo npm install -g @mariozechner/pi-coding-agent
+sudo npm install -g @earendil-works/pi-coding-agent
 
 # upgrade
-# sudo npm install -g @mariozechner/pi-coding-agent@latest
+# sudo npm install -g @earendil-works/pi-coding-agent@latest

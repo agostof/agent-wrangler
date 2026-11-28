@@ -15,12 +15,17 @@ A Docker container (`agentsandbox`) for installing and running AI coding agent C
 ### Contents
 
 The container includes:
-* Node 22 (`nvm`), Python 3, `uv` / `uvx`, `git`, `gh`, `rg`, `tmux`, and `bubblewrap`
+* Node 22 (`nvm`), Python 3, `uv` / `uvx`, `micromamba`, `git`, `gh`, `rg`, `tmux`, and `bubblewrap`
 * install scripts for 13 agent CLIs; 6 are enabled by default (see [Script configuration](#script-configuration))
 * your host `UID:GID` mapped to the container's `agent` user, so files written in mounted directories are owned by you, not `root`
 * helper tools in `/tools` and agent workflows ("skills") in `/docs`
 
 Agent CLIs change often and the install scripts pull the latest versions, so expect an install script to break from time to time.
+
+Create Conda environments with `micromamba` as projects need them. Use
+`micromamba run -n <env> <command>` to run a command without activating the
+environment. By default, environments and package caches live under
+`$HOME/micromamba` and persist through the existing agent home mount.
 
 > Note: This is meant for personal development use on a machine you control: your own computer, or a Linux host you connect to over SSH. Please read the [Security](#security) section before running agents unattended.
 

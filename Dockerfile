@@ -21,12 +21,37 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ssh \
     gh \
     ripgrep \
+    bzip2 \
  && rm -rf /var/lib/apt/lists/*
 
 # Install uv (uv and uvx) globally
 ENV UV_INSTALL_DIR=/usr/local/bin
 RUN curl -LsSf https://astral.sh/uv/install.sh | sh \
  && uv --version
+
+# Install micromamba globally for project-specific Conda environments
+RUN set -eu; \
+    release=2.9.0-0; \
+    arch="$(dpkg --print-architecture)"; \
+    case "$arch" in \
+        amd64) \
+            asset=micromamba-linux-64; \
+            sha256=366cd9cd8be14df1ab8ed50352a82111082a36686b2d389fdb79a92c3fafb3e3 ;; \
+        arm64) \
+            asset=micromamba-linux-aarch64; \
+            sha256=9f93b974adcb4d166996af969b6cd371287d1a3e52733704727884d9b74cb7a7 ;; \
+        ppc64el) \
+            asset=micromamba-linux-ppc64le; \
+            sha256=af28181e62239dcc94ae23eefac3dce24b3d7b17a769810cbee99b183333f9a3 ;; \
+        *) printf 'Unsupported micromamba architecture: %s\n' "$arch" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL --retry 3 \
+        "https://github.com/mamba-org/micromamba-releases/releases/download/${release}/${asset}" \
+        -o /tmp/micromamba; \
+    printf '%s  %s\n' "$sha256" /tmp/micromamba | sha256sum -c -; \
+    install -m 0755 /tmp/micromamba /usr/local/bin/micromamba; \
+    rm /tmp/micromamba; \
+    micromamba --version
 
 # Install nvm globally, outside mounted home
 ENV NVM_DIR=/usr/local/nvm

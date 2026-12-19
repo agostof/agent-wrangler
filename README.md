@@ -197,6 +197,22 @@ Changes to `TMUX_PREFIX` and `TMUX_RESURRECT` apply to new tmux servers: recreat
 
 tmux and the plugins add about 2 MB to the image. To leave them out, `rm scripts/install_tmux.sh` and rebuild.
 
+### Accessing development services in a running container
+
+Run the host-side `port_relay.sh` script to publish TCP ports without
+recreating or changing `agentsandbox`:
+
+```bash
+./port_relay.sh -p 5173,13000
+./port_relay.sh start -r rtk -p 1234,8910
+./port_relay.sh list
+./port_relay.sh stop -r rtk
+```
+
+Each named relay can manage multiple ports independently. Host publication is
+loopback-only by default. See [dynamic TCP port forwarding](docs/port-forwarding.md)
+for binding, networks, replacement semantics, migration and diagnostics.
+
 ### Backing up agent sessions
 
 ```bash
@@ -278,6 +294,7 @@ python3 /scripts/sync-ollama-models.py --host host.docker.internal --port 11434
 * `Dockerfile`, `docker-compose.yml`, `build.sh`: image and container definition
 * `docker-entrypoint.sh`: user ID mapping and startup
 * `connect_as_agent_user.sh`: open a shell or a tmux session in the running container (`--help` for options)
+* `port_relay.sh`: host-side TCP relay management for live containers
 * `env.example`: settings template
 * `config/tmux.conf`: tmux defaults for the container
 * `scripts/`: install scripts and `sync-ollama-models.py`

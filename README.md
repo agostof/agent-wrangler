@@ -203,14 +203,14 @@ Run the host-side `port_relay.sh` script to publish TCP ports without
 recreating or changing `agentsandbox`:
 
 ```bash
-./port_relay.sh -p 5173,13000
+./port_relay.sh -p 5173,13000,14000-14004
 ./port_relay.sh start -r rtk -p 1234,8910
 ./port_relay.sh list
 ./port_relay.sh stop -r rtk
 ```
 
-Each named relay can manage multiple ports independently. Host publication is
-loopback-only by default. See [dynamic TCP port forwarding](docs/port-forwarding.md)
+Each named relay independently manages multiple ports and inclusive ranges.
+Host publication is loopback-only by default. See [dynamic TCP port forwarding](docs/port-forwarding.md)
 for binding, networks, replacement semantics, migration and diagnostics.
 
 ### Backing up agent sessions

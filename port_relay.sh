@@ -9,6 +9,8 @@ NETWORK=
 BIND_ADDRESS=127.0.0.1
 IMAGE=${PORT_RELAY_IMAGE:-alpine/socat}
 PORTS=()
+# Each expanded host port consumes a listener and Docker publish rule.
+MAX_PORTS=1024
 OWNER_LABEL=agent-wrangler.managed
 ROLE_LABEL=agent-wrangler.role
 GROUP_LABEL=agent-wrangler.relay-group
@@ -31,8 +33,10 @@ Commands:
 
 Options:
   -c, --container NAME   Running target container name or ID (default: agentsandbox)
-  -p, --port SPEC        PORT or HOST_PORT:TARGET_PORT; repeatable or comma-separated
-                         (default: 13000)
+  -p, --port SPEC        PORT, START-END, HOST_PORT:TARGET_PORT, or
+                         HOST_START-HOST_END:TARGET_START-TARGET_END
+                         Repeatable or comma-separated; inclusive ranges of equal size
+                         (default: 13000; max: 1024 expanded host ports per relay)
   -n, --network NAME     Existing target bridge network; required if multiple
   -r, --relay-name NAME  Exact Docker relay name (default: port-relay)
   -b, --bind ADDRESS     Host IPv4 bind address (default: 127.0.0.1)
@@ -43,7 +47,8 @@ Environment:
   PORT_RELAY_IMAGE       Relay image reference (default: alpine/socat)
 
 Examples:
-  ./port_relay.sh -p 13000,5173 -p 8080:80
+  ./port_relay.sh -p 13000,14000-14004 -p 8080:80
+  ./port_relay.sh -p 15000-15002:8000-8002
   ./port_relay.sh start -r rtk -p 1234,8910
   ./port_relay.sh list
   ./port_relay.sh status -r rtk
@@ -178,15 +183,10 @@ DOCKER_PORT_ARGS=()
 MAPPINGS=()
 LISTEN_HEX=()
 NEED_LOW_PORT=0
-for spec in "${PORTS[@]}"; do
-  [[ "$spec" =~ ^[0-9]{1,5}(:[0-9]{1,5})?$ ]] ||
-    die "Invalid port specification '$spec'."
-  host_port=${spec%%:*}
-  target_port=${spec##*:}
-  valid_port "$host_port" && valid_port "$target_port" ||
-    die "Port out of range in '$spec' (1-65535)."
-  host_port=$((10#$host_port))
-  target_port=$((10#$target_port))
+# Expand ranges into the same normalized mappings used by single-port rules.
+# Keep Docker arguments, supervisor arguments, health checks and labels in sync.
+add_mapping() {
+  local host_port=$1 target_port=$2 hex
   [[ ! -v "seen_ports[$host_port]" ]] || die "Duplicate host port $host_port."
   seen_ports[$host_port]=1
   MAPPINGS+=("$host_port:$target_port")
@@ -194,6 +194,43 @@ for spec in "${PORTS[@]}"; do
   printf -v hex '%04X' "$host_port"
   LISTEN_HEX+=("$hex")
   if (( host_port < 1024 )); then NEED_LOW_PORT=1; fi
+}
+
+expand_port_spec() {
+  local spec=$1 host_spec target_spec
+  local host_start host_end target_start target_end offset count
+  [[ "$spec" =~ ^[0-9]{1,5}(-[0-9]{1,5})?(:[0-9]{1,5}(-[0-9]{1,5})?)?$ ]] ||
+    die "Invalid port specification '$spec'."
+  host_spec=${spec%%:*}
+  target_spec=${spec##*:}
+  host_start=${host_spec%%-*}
+  host_end=${host_spec##*-}
+  target_start=${target_spec%%-*}
+  target_end=${target_spec##*-}
+  valid_port "$host_start" && valid_port "$host_end" &&
+    valid_port "$target_start" && valid_port "$target_end" ||
+    die "Port out of range in '$spec' (1-65535)."
+
+  # Base 10 preserves the existing handling of leading zeros.
+  host_start=$((10#$host_start))
+  host_end=$((10#$host_end))
+  target_start=$((10#$target_start))
+  target_end=$((10#$target_end))
+  (( host_start <= host_end && target_start <= target_end )) ||
+    die "Descending port range in '$spec'."
+  (( host_end - host_start == target_end - target_start )) ||
+    die "Host and target ranges must have equal lengths in '$spec'."
+  count=$((host_end - host_start + 1))
+  (( ${#MAPPINGS[@]} + count <= MAX_PORTS )) ||
+    die "Too many ports: maximum $MAX_PORTS expanded host ports per relay."
+
+  for ((offset=0; offset<count; offset++)); do
+    add_mapping "$((host_start + offset))" "$((target_start + offset))"
+  done
+}
+
+for spec in "${PORTS[@]}"; do
+  expand_port_spec "$spec"
 done
 PORT_SPEC=$(IFS=,; printf '%s' "${MAPPINGS[*]}")
 

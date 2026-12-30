@@ -11,8 +11,11 @@ container. The default Agent Wrangler image and startup commands remain the same
 The standalone proof of concept passed on an Ubuntu 22.04 host (kernel 5.15,
 Docker 29.10) with Ubuntu 24.04 / Podman 4.9.3: rootless mapping, pull, build,
 run, pasta port forwarding, image/volume persistence, and UID/GID 1000:1000
-workspace ownership. The integrated smoke test below qualifies the actual
-Agent Wrangler image and the operator's UID/GID on their Docker host.
+workspace ownership. A subsequent native configuration test on the same
+Ubuntu/Podman version passed all four cases: plain run, run with an additional
+bind mount, plain build, and build with an additional bind mount.
+The integrated smoke test below qualifies the actual Agent Wrangler image
+and the operator's UID/GID on their Docker host.
 
 **Trust boundary:** this is for trusted development workloads, not a hardened
 sandbox. The existing outer sandbox uses passwordless sudo, SYS_ADMIN and
@@ -67,33 +70,41 @@ docker compose up -d --build
 
 ## Inside the sandbox
 
-Run commands as `agent`, not with sudo:
+Run native `podman` commands as `agent`, not with sudo:
 
 ```sh
-aw-podman status
-aw-podman run --rm docker.io/library/busybox id
-aw-podman build -t localhost/my-app .
-aw-podman run --rm localhost/my-app
+podman run --rm docker.io/library/busybox id
+podman build -t localhost/my-app .
+podman run --rm localhost/my-app
 podman ps -a
 podman images
 ```
 
-The `aw-podman` helper adds the exact, qualified
-`-v /proc:/proc:ro,rbind,rprivate,noexec,nosuid,nodev` to run, create and
-build; it defaults run/create to pasta and builds to the outer sandbox's
-network (`--network=host`). Native `podman` is still installed without
-a shim; inventory, pull, exec, logs, volume commands, etc. work as usual.
-For native run/build commands, supply the flags yourself (the helper avoids
-relying on whether Buildah reads default container volume settings):
+The optional image's containers.conf supplies the qualified recursive read-only
+proc mount by default:
+
+```toml
+[containers]
+default_sysctls = []
+volumes = ["/proc:/proc:ro,rbind,rprivate,noexec,nosuid,nodev"]
+```
+
+Native Podman run and build also accept ordinary additional bind mounts, without
+repeating the proc workaround (assuming the current directory is the project
+context and the Dockerfile uses /extra if needed):
 
 ```sh
-podman run --rm --network=pasta \
-  -v /proc:/proc:ro,rbind,rprivate,noexec,nosuid,nodev \
-  docker.io/library/busybox echo hello
-podman build --network=host \
-  -v /proc:/proc:ro,rbind,rprivate,noexec,nosuid,nodev \
-  -t localhost/my-app .
+podman run --rm -v /work:/extra:ro localhost/my-app
+podman build -v /work:/extra:ro -t localhost/my-app .
 ```
+
+Pasta is the default rootless network; neither run nor build needs a networking
+flag for the qualified cases. Explicit `--network=host` shares the outer
+sandbox network, not the physical host network. Only use it when needed.
+The `aw-podman` helper is primarily for storage management; its run, create
+and build commands are retained as compatibility aliases that forward arguments
+unchanged to native Podman. There is no shell alias or executable shim for
+`podman` itself.
 
 The optional environment selects a dedicated containers.conf (rather than
 reusing any agent-home defaults), disables default inner sysctls, selects pasta
@@ -105,7 +116,7 @@ CAP_SETUID/CAP_SETGID instead of setuid-root permissions.
 For application port forwarding inside the outer sandbox:
 
 ```sh
-aw-podman run -d --name web-test -p 127.0.0.1:18080:8080 \
+podman run -d --name web-test -p 127.0.0.1:18080:8080 \
   docker.io/library/busybox httpd -f -p 8080
 curl -i http://127.0.0.1:18080/
 podman port web-test
@@ -185,11 +196,12 @@ bash tests/podman-smoke.sh
 
 The smoke test checks the actual merged Compose configuration, starts two
 separate outer containers with a disposable workspace and named volume,
-checks the mapped caller IDs and overlay graph root, builds and runs an
-image, serves HTTP via pasta, verifies bind file ownership and persistent
-inner images/volumes, checks rejection of a changed caller identity before remapping, and verifies
-prune/reset behavior. It cleans up its
-temporary Compose project, not your live sandbox. It requires Python 3,
+checks the mapped caller IDs and overlay graph root, builds and runs images
+using native Podman (including additional bind mounts), serves HTTP via pasta,
+verifies bind file ownership and persistent inner images/volumes, checks
+rejection of a changed caller identity before remapping, and verifies
+prune/reset behavior. It cleans up its temporary Compose project, not your
+live sandbox. It requires Python 3,
 Docker Compose v2 and the already built optional image. If an alternate
 image tag is needed, set AW_PODMAN_TEST_IMAGE. Test on each target host;
 the cloud-side tests do not establish live runtime compatibility.

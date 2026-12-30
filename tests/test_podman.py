@@ -80,6 +80,7 @@ class MappingTests(unittest.TestCase):
         self.assertEqual(store["driver"], "overlay")
         conf = tomllib.loads((ROOT / "podman/containers.conf").read_text())
         self.assertEqual(conf["containers"]["default_sysctls"], [])
+        self.assertEqual(conf["containers"]["volumes"], [PROC])
         self.assertEqual(conf["network"]["default_rootless_network_cmd"], "pasta")
         self.assertEqual(conf["engine"]["volume_path"], GRAPH + "/volumes")
 
@@ -140,16 +141,18 @@ class HelperTests(unittest.TestCase):
         self.assertEqual(self.history(), [])
 
     def test_run_and_create_preserve_flags_and_args(self):
-        self.run_cli("run", "--rm", "--network=host", "busybox", "echo", "a b")
+        self.run_cli("run", "--rm", "--network=host", "-v", "/work:/work:ro", "busybox", "echo", "a b")
         self.run_cli("create", "-p", "18080:8080", "busybox")
         self.assertEqual(self.history(), [
-            ["--remote=false", "run", "-v", PROC, "--rm", "--network=host", "busybox", "echo", "a b"],
-            ["--remote=false", "create", "-v", PROC, "-p", "18080:8080", "busybox"]])
+            ["--remote=false", "run", "--rm", "--network=host", "-v", "/work:/work:ro", "busybox", "echo", "a b"],
+            ["--remote=false", "create", "-p", "18080:8080", "busybox"]])
 
-    def test_build_with_proc_and_host_network(self):
+    def test_build_forwards_without_extra_flags(self):
         self.run_cli("build", "-t", "localhost/test", ".")
+        self.run_cli("build", "-v", "/work:/extra:ro", ".")
         self.assertEqual(self.history(), [
-            ["--remote=false", "build", "--network=host", "-v", PROC, "-t", "localhost/test", "."]])
+            ["--remote=false", "build", "-t", "localhost/test", "."],
+            ["--remote=false", "build", "-v", "/work:/extra:ro", "."]])
 
     @unittest.skipUnless(shutil.which("jq"), "jq needed to test actual store guards")
     def test_status_usage_prune_reset(self):

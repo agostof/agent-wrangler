@@ -1,19 +1,18 @@
 #!/usr/bin/env bash
-# Development convenience commands. Native podman remains available.
+# Nested storage management and backward-compatible native command forwarding.
 set -euo pipefail
 die() { echo "aw-podman: $*" >&2; exit 1; }
 usage() {
     cat <<'USAGE'
 Usage: aw-podman COMMAND [ARGS]
-  run/create ARGS   Rootless container with the tested /proc mount; pasta by default
-  build ARGS        Build with the tested /proc mount; host network by default
+  run/create/build ARGS  Compatibility aliases; prefer native podman commands
   status            Show local storage and container/image/volume inventory
   usage             Show Podman disk usage
   prune --yes       Remove stopped containers and unused/dangling resources;
                     preserve named volumes
   reset --yes       Delete ALL nested Podman images, containers, pods and volumes
   help              Show this help
-Other Podman commands can be run directly with podman.
+Use native podman for all ordinary run, build and other container commands.
 USAGE
 }
 
@@ -39,7 +38,6 @@ unset CONTAINER_HOST CONTAINER_CONNECTION CONTAINERS_CONF_OVERRIDE
 p=(podman --remote=false)
 graph=/var/lib/aw-podman/data/storage
 runroot=/run/aw-podman/storage
-proc_mount=/proc:/proc:ro,rbind,rprivate,noexec,nosuid,nodev
 
 check_store() {
     local info
@@ -55,11 +53,8 @@ check_store() {
 command_name=$1
 shift
 case "$command_name" in
-    run|create)
-        exec "${p[@]}" "$command_name" -v "$proc_mount" "$@"
-        ;;
-    build)
-        exec "${p[@]}" build --network=host -v "$proc_mount" "$@"
+    run|create|build)
+        exec "${p[@]}" "$command_name" "$@"
         ;;
     status)
         check_store | jq '{rootless: .host.security.rootless, storage: .store}'

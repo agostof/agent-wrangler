@@ -218,7 +218,8 @@ for binding, networks, replacement semantics, migration and diagnostics.
 For development workloads that build and run OCI images inside Agent Wrangler,
 enable the explicit [Podman override](docs/podman.md). It installs Podman
 only in the optional image, persists nested images and volumes separately
-from the agent home, and includes a storage cleanup helper and qualification
+from the agent home, configures native `podman run` and `podman build` without
+workaround flags, and includes a storage cleanup helper and qualification
 test. The standard build/start commands do not enable it.
 
 ### Backing up agent sessions

@@ -68,7 +68,7 @@ assert any(v.get("target")=="/var/lib/aw-podman" and v.get("type")=="volume" for
 
 printf 'host-file\n' > workspace/from-host.txt
 outer() {
-    "${compose[@]}" run --rm --name "$project-run" --no-deps --no-build --pull never -T app bash -se
+    "${compose[@]}" run --rm --name "$project-run" --no-deps --pull never -T app bash -se
 }
 
 echo "=== First outer container: build, network, data and ownership ==="
@@ -77,6 +77,7 @@ set -eu
 test "$(id -u):$(id -g)" = "$LOCAL_UID:$LOCAL_GID"
 jq --version
 podman --version
+podman info --format json
 aw-podman status
 podman info --format json | jq -e --arg uid "$LOCAL_UID" --arg gid "$LOCAL_GID" '
     .host.security.rootless and .store.graphDriverName=="overlay" and
@@ -84,20 +85,29 @@ podman info --format json | jq -e --arg uid "$LOCAL_UID" --arg gid "$LOCAL_GID" 
     .host.idMappings.uidmap[0].host_id==($uid|tonumber) and
     .host.idMappings.gidmap[0].host_id==($gid|tonumber)
 '
+echo "=== Native Podman run and build without workaround flags ==="
+test "$(podman run --rm docker.io/library/busybox echo native-run)" = native-run
+test "$(podman run --rm -v /work:/extra:ro docker.io/library/busybox cat /extra/from-host.txt)" = host-file
+
 mkdir -p /tmp/build-test
 cat > /tmp/build-test/Dockerfile <<'DOCKERFILE'
 FROM docker.io/library/busybox
+ARG CHECK_EXTRA=no
+RUN if [ "$CHECK_EXTRA" = yes ]; then test "$(cat /extra/from-host.txt)" = host-file && echo "Build volume OK"; fi
 RUN echo "Built in Agent Wrangler" > /message.txt
 CMD ["cat", "/message.txt"]
 DOCKERFILE
-aw-podman build -t localhost/aw-smoke /tmp/build-test
-test "$(aw-podman run --rm --network=host localhost/aw-smoke)" = "Built in Agent Wrangler"
+podman build --no-cache -t localhost/aw-smoke /tmp/build-test
+test "$(podman run --rm localhost/aw-smoke)" = "Built in Agent Wrangler"
+podman build --no-cache --build-arg CHECK_EXTRA=yes -v /work:/extra:ro \
+    -t localhost/aw-smoke-extra /tmp/build-test
+test "$(podman run --rm localhost/aw-smoke-extra)" = "Built in Agent Wrangler"
 
 podman volume create smoke-data
-aw-podman run --rm --network=host -v smoke-data:/data -v /work:/work \
+podman run --rm -v smoke-data:/data -v /work:/work \
     localhost/aw-smoke sh -ec 'test "$(cat /work/from-host.txt)" = host-file; echo persistent > /data/marker; echo nested-file > /work/from-podman.txt'
 
-aw-podman run -d --name smoke-web -p 127.0.0.1:18080:8080 \
+podman run -d --name smoke-web -p 127.0.0.1:18080:8080 \
     localhost/aw-smoke sh -ec 'mkdir -p /www; echo networking > /www/index.html; exec httpd -f -p 8080 -h /www'
 trap 'podman rm -f smoke-web >/dev/null 2>&1 || true' EXIT
 podman port smoke-web | grep -F '127.0.0.1:18080'
@@ -112,7 +122,7 @@ test "$(cat workspace/from-podman.txt)" = nested-file
 echo "=== Changed caller identity must be refused before remapping ==="
 other_uid=12345
 [[ "$uid" != "$other_uid" ]] || other_uid=12346
-if "${compose[@]}" run --rm --name "$project-mismatch" --no-deps --no-build \
+if "${compose[@]}" run --rm --name "$project-mismatch" --no-deps \
     --pull never -T -e "LOCAL_UID=$other_uid" app true > mismatch.log 2>&1; then
     echo "Unexpected success with changed caller UID" >&2
     exit 1
@@ -124,8 +134,10 @@ echo "=== Second outer container: persisted image and data, then cleanup ==="
 outer <<'INNER'
 set -eu
 podman image exists localhost/aw-smoke
-test "$(aw-podman run --rm --pull=never --network=host localhost/aw-smoke)" = "Built in Agent Wrangler"
-test "$(aw-podman run --rm --pull=never --network=host -v smoke-data:/data localhost/aw-smoke cat /data/marker)" = persistent
+podman image exists localhost/aw-smoke-extra
+test "$(podman run --rm --pull=never localhost/aw-smoke)" = "Built in Agent Wrangler"
+test "$(podman run --rm --pull=never localhost/aw-smoke-extra)" = "Built in Agent Wrangler"
+test "$(podman run --rm --pull=never -v smoke-data:/data localhost/aw-smoke cat /data/marker)" = persistent
 # No destructive operation without explicit confirmation.
 if aw-podman reset; then exit 1; fi
 if aw-podman prune; then exit 1; fi
@@ -134,6 +146,7 @@ podman volume exists smoke-data
 aw-podman reset --yes
 test -z "$(podman images -q)"
 test -z "$(podman volume ls -q)"
+podman info --format json
 aw-podman status
 INNER
 test "$(cat workspace/from-podman.txt)" = nested-file

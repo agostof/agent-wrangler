@@ -37,7 +37,7 @@ mountpoint -q /var/lib/aw-podman || die "persistent storage volume is missing"
 unset CONTAINER_HOST CONTAINER_CONNECTION CONTAINERS_CONF_OVERRIDE
 p=(podman --remote=false)
 graph=/var/lib/aw-podman/data/storage
-runroot=/run/aw-podman/storage
+runroot=/run/aw-podman/containers
 
 check_store() {
     local info

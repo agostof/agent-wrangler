@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 INIT = ROOT / "podman/init.sh"
 CLI = ROOT / "podman/aw-podman"
 GRAPH = "/var/lib/aw-podman/data/storage"
-RUNROOT = "/run/aw-podman/storage"
+RUNROOT = "/run/aw-podman/containers"
 PROC = "/proc:/proc:ro,rbind,rprivate,noexec,nosuid,nodev"
 
 # No real Podman or Docker is invoked by these tests.

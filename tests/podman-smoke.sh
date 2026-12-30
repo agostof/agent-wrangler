@@ -77,7 +77,6 @@ set -eu
 test "$(id -u):$(id -g)" = "$LOCAL_UID:$LOCAL_GID"
 jq --version
 podman --version
-podman info --format json
 aw-podman status
 podman info --format json | jq -e --arg uid "$LOCAL_UID" --arg gid "$LOCAL_GID" '
     .host.security.rootless and .store.graphDriverName=="overlay" and
@@ -146,7 +145,6 @@ podman volume exists smoke-data
 aw-podman reset --yes
 test -z "$(podman images -q)"
 test -z "$(podman volume ls -q)"
-podman info --format json
 aw-podman status
 INNER
 test "$(cat workspace/from-podman.txt)" = nested-file

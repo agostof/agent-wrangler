@@ -15,7 +15,7 @@ A Docker container (`agentsandbox`) for installing and running AI coding agent C
 ### Contents
 
 The container includes:
-* Node 22 (`nvm`), Python 3, `uv` / `uvx`, `micromamba`, `git`, `gh`, `rg`, `tmux`, and `bubblewrap`
+* Node 22 (`nvm`), Python 3, `uv` / `uvx`, `micromamba`, `git`, `gh`, `jq`, `rg`, `tmux`, and `bubblewrap`
 * install scripts for 13 agent CLIs; 6 are enabled by default (see [Script configuration](#script-configuration))
 * your host `UID:GID` mapped to the container's `agent` user, so files written in mounted directories are owned by you, not `root`
 * helper tools in `/tools` and agent workflows ("skills") in `/docs`
@@ -213,6 +213,14 @@ Each named relay independently manages multiple ports and inclusive ranges.
 Host publication is loopback-only by default. See [dynamic TCP port forwarding](docs/port-forwarding.md)
 for binding, networks, replacement semantics, migration and diagnostics.
 
+### Optional nested rootless Podman
+
+For development workloads that build and run OCI images inside Agent Wrangler,
+enable the explicit [Podman override](docs/podman.md). It installs Podman
+only in the optional image, persists nested images and volumes separately
+from the agent home, and includes a storage cleanup helper and qualification
+test. The standard build/start commands do not enable it.
+
 ### Backing up agent sessions
 
 ```bash
@@ -292,6 +300,7 @@ python3 /scripts/sync-ollama-models.py --host host.docker.internal --port 11434
 ## Files
 
 * `Dockerfile`, `docker-compose.yml`, `build.sh`: image and container definition
+* `docker-compose.podman.yml`, `podman/`: optional nested rootless Podman ([guide](docs/podman.md))
 * `docker-entrypoint.sh`: user ID mapping and startup
 * `connect_as_agent_user.sh`: open a shell or a tmux session in the running container (`--help` for options)
 * `port_relay.sh`: host-side TCP relay management for live containers
@@ -314,6 +323,7 @@ This container is intended for **personal development use**, on a machine you co
 It limits what the agents can see on disk: only the mounted directories are visible, not the rest of the host (e.g. `~/.ssh`, `~/.aws`, browser profiles). It is **not** a strong isolation boundary:
 * It runs with `seccomp:unconfined` and `CAP_SYS_ADMIN`, so tools like `bubblewrap` work inside it, and the `agent` user has passwordless `sudo`. An agent can become `root` in a container with elevated privileges.
 * Network access is not restricted.
+* The optional Podman override also relaxes AppArmor inside the outer sandbox; nested containers share its read-only proc view. See [Podman security limitations](docs/podman.md#scope).
 * Everything mounted is readable by the agents, including agent logins and tokens (e.g. Claude, Codex, `gh`) and any `.env` files or secrets under `/projects`.
 * `/scripts`, `/docs`, and `/tools` are mounted read-write, so an agent can modify this repo's scripts.
 

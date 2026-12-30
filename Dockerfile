@@ -9,6 +9,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     curl \
     git \
+    jq \
     gnupg \
     passwd \
     sudo \
@@ -103,6 +104,24 @@ RUN . "$NVM_DIR/nvm.sh" \
  && echo "export PATH=$PREFIX/bin:/home/agent/.local/bin:\$PATH" > /etc/profile.d/npm-global.sh \
  && chmod 644 /etc/profile.d/npm-global.sh \
  && echo "export PATH=$PREFIX/bin:/home/agent/.local/bin:\$PATH" >> /etc/bash.bashrc
+
+# Optional nested rootless Podman; enabled only by docker-compose.podman.yml.
+ARG AW_INSTALL_PODMAN=false
+COPY podman/ /opt/agent/podman/
+RUN set -eu; \
+    case "$AW_INSTALL_PODMAN" in \
+      true) \
+        apt-get update; \
+        apt-get install -y --no-install-recommends \
+          podman crun uidmap libcap2-bin fuse-overlayfs passt slirp4netns; \
+        chmod 0755 /usr/bin/newuidmap /usr/bin/newgidmap; \
+        setcap cap_setuid=ep /usr/bin/newuidmap; \
+        setcap cap_setgid=ep /usr/bin/newgidmap; \
+        install -m 0755 /opt/agent/podman/aw-podman /usr/local/bin/aw-podman; \
+        rm -rf /var/lib/apt/lists/* ;; \
+      false) ;; \
+      *) echo "AW_INSTALL_PODMAN must be true or false" >&2; exit 1 ;; \
+    esac
 
 WORKDIR /work
 

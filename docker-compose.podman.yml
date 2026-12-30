@@ -1,0 +1,28 @@
+# Explicit opt-in; do not rename this to docker-compose.override.yml.
+# docker compose -f docker-compose.yml -f docker-compose.podman.yml up -d --build
+services:
+  app:
+    image: agentsandbox-podman:local
+    build:
+      context: .
+      args:
+        AW_INSTALL_PODMAN: "true"
+    environment:
+      AW_PODMAN_ENABLED: "1"
+      CONTAINERS_STORAGE_CONF: /opt/agent/podman/storage.conf
+      CONTAINERS_CONF: /opt/agent/podman/containers.conf
+      XDG_RUNTIME_DIR: /run/aw-podman
+    devices:
+      - /dev/fuse:/dev/fuse
+      - /dev/net/tun:/dev/net/tun
+    security_opt:
+      - apparmor:unconfined
+    volumes:
+      - type: volume
+        source: podman_storage
+        target: /var/lib/aw-podman
+        volume:
+          nocopy: true
+
+volumes:
+  podman_storage:

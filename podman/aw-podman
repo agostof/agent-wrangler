@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# Development convenience commands. Native podman remains available.
+set -euo pipefail
+die() { echo "aw-podman: $*" >&2; exit 1; }
+usage() {
+    cat <<'USAGE'
+Usage: aw-podman COMMAND [ARGS]
+  run/create ARGS   Rootless container with the tested /proc mount; pasta by default
+  build ARGS        Build with the tested /proc mount; host network by default
+  status            Show local storage and container/image/volume inventory
+  usage             Show Podman disk usage
+  prune --yes       Remove stopped containers and unused/dangling resources;
+                    preserve named volumes
+  reset --yes       Delete ALL nested Podman images, containers, pods and volumes
+  help              Show this help
+Other Podman commands can be run directly with podman.
+USAGE
+}
+
+case "${1:-help}" in
+    -h|--help|help) usage; exit 0 ;;
+    run|create|build) ;;
+    status|usage) [[ $# == 1 ]] || die "unexpected arguments" ;;
+    prune|reset) [[ $# == 2 && $2 == --yes ]] || die "$1 requires explicit --yes" ;;
+    *) die "unknown command: $1 (see --help or use native podman)" ;;
+esac
+
+[[ "${AW_PODMAN_ENABLED:-0}" == 1 && $EUID != 0 ]] ||
+    die "run as agent in the optional Podman sandbox, not via sudo"
+[[ "$(id -un)" == agent ]] || die "run as agent"
+[[ "${CONTAINERS_STORAGE_CONF:-}" == /opt/agent/podman/storage.conf &&
+   "${CONTAINERS_CONF:-}" == /opt/agent/podman/containers.conf &&
+   "${XDG_RUNTIME_DIR:-}" == /run/aw-podman ]] ||
+    die "expected Agent Wrangler Podman configuration is missing"
+mountpoint -q /var/lib/aw-podman || die "persistent storage volume is missing"
+
+# Use local mode even when the shell has a remote connection environment.
+unset CONTAINER_HOST CONTAINER_CONNECTION CONTAINERS_CONF_OVERRIDE
+p=(podman --remote=false)
+graph=/var/lib/aw-podman/data/storage
+runroot=/run/aw-podman/storage
+proc_mount=/proc:/proc:ro,rbind,rprivate,noexec,nosuid,nodev
+
+check_store() {
+    local info
+    info=$("${p[@]}" info --format json)
+    jq -e --arg graph "$graph" --arg run "$runroot" '
+        .host.security.rootless == true and .host.serviceIsRemote == false and
+        .store.graphRoot == $graph and .store.runRoot == $run and
+        .store.volumePath == ($graph + "/volumes") and .store.graphDriverName == "overlay"
+    ' <<<"$info" >/dev/null || die "unexpected Podman store; refusing storage operation"
+    printf '%s\n' "$info"
+}
+
+command_name=$1
+shift
+case "$command_name" in
+    run|create)
+        exec "${p[@]}" "$command_name" -v "$proc_mount" "$@"
+        ;;
+    build)
+        exec "${p[@]}" build --network=host -v "$proc_mount" "$@"
+        ;;
+    status)
+        check_store | jq '{rootless: .host.security.rootless, storage: .store}'
+        "${p[@]}" ps -a
+        "${p[@]}" images
+        "${p[@]}" volume ls
+        ;;
+    usage)
+        check_store >/dev/null
+        exec "${p[@]}" system df
+        ;;
+    prune)
+        check_store >/dev/null
+        exec "${p[@]}" system prune --force
+        ;;
+    reset)
+        check_store >/dev/null
+        exec "${p[@]}" system reset --force
+        ;;
+esac

@@ -8,6 +8,11 @@ TARGET_HOME=/home/${TARGET_USER}
 HOST_UID="${LOCAL_UID:-1000}"
 HOST_GID="${LOCAL_GID:-1000}"
 
+# Validate optional Podman IDs and volume identity before remapping the account.
+if [ "${AW_PODMAN_ENABLED:-0}" = "1" ]; then
+    bash /opt/agent/podman/init.sh preflight "${HOST_UID}" "${HOST_GID}"
+fi
+
 CURRENT_UID="$(id -u "${TARGET_USER}")"
 CURRENT_GID="$(id -g "${TARGET_USER}")"
 
@@ -20,6 +25,11 @@ fi
 # Remap user if needed (-o allows non-unique UID if a system user already uses HOST_UID)
 if [ "${CURRENT_UID}" != "${HOST_UID}" ]; then
     usermod -o -u "${HOST_UID}" -g "${HOST_GID}" "${TARGET_USER}" || true
+fi
+
+# Initialize only the dedicated Podman volume, after UID/GID remapping.
+if [ "${AW_PODMAN_ENABLED:-0}" = "1" ]; then
+    bash /opt/agent/podman/init.sh init "${HOST_UID}" "${HOST_GID}"
 fi
 
 # Ensure sudo access
